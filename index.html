@@ -94,15 +94,19 @@ const store={get(){try{return JSON.parse(localStorage.getItem('taman-otak'))||{}
 let stars=store.get(), level=1, side=null, G=null, round=0, miss=0, token=0, sound=true, ac=null;
 
 /* ---------- suara ---------- */
-function tone(f,d=.25,when=0){if(!sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+when;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
-function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='id-ID';u.rate=.9;speechSynthesis.speak(u)}catch(e){}}
+/* HP: audio harus dibuka lewat sentuhan; 'playback' agar iPhone tetap berbunyi saat mode senyap */
+function unlock(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running'){ac.resume();const b=ac.createBufferSource();b.buffer=ac.createBuffer(1,1,22050);b.connect(ac.destination);b.start(0)}}catch(e){}}
+['pointerdown','touchend','click'].forEach(t=>document.addEventListener(t,unlock,true));
+function tone(f,d=.25,when=0){if(!sound)return;try{unlock();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+when;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.45,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
+function speak(t){if(!window.speechSynthesis)return msg('Browser ini belum bisa membacakan. Coba buka di Chrome atau Safari.','bad');try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='id-ID';u.rate=.9;speechSynthesis.speak(u)}catch(e){}}
 
 /* ---------- kerangka ronde ---------- */
 const later=(fn,ms)=>{const t=token;setTimeout(()=>{if(t===token)fn()},ms)};
 const ask=t=>$('#ask').textContent=t, msg=(t,c)=>{const m=$('#msg');m.textContent=t;m.style.color=c?`var(--${c})`:''};
 function el(tag,html,cls,parent){const e=document.createElement(tag);if(html!=null)e.innerHTML=html;if(cls)e.className=cls;(parent||$('#area')).appendChild(e);return e}
-function win(t){msg(t||pick(['Hebat!','Pintar sekali!','Benar!','Keren!']),'ok');tone(660,.15);tone(880,.25,.12);token++;round++;later(next,1000)}
-function oops(b,t){miss++;msg(t||'Belum tepat, coba lagi ya','bad');tone(180,.25);if(b){b.classList.remove('wrong');void b.offsetWidth;b.classList.add('wrong')}}
+function win(t){const kata=t||pick(['Benar!','Benar, hebat!','Benar, pintar sekali!']);msg(kata,'ok');[523,659,784].forEach((f,i)=>tone(f,.2,i*.09));if(sound&&window.speechSynthesis)speak(kata);token++;round++;later(next,1000)}
+function oops(b,t){miss++;const kata=t||'Belum tepat, coba lagi ya';msg(kata,'bad');tone(180,.25);if(sound&&window.speechSynthesis)speak(kata);if(b){b.classList.remove('wrong');void b.offsetWidth;b.classList.add('wrong')}}
 function choices(opts,ans,txt){const w=el('div','', 'opts');opts.forEach(o=>{const v=Array.isArray(o)?o[0]:o,h=Array.isArray(o)?o[1]:o;const b=el('button',h,txt?'txt':'',w);if(v===ans)b.dataset.ok=1;b.onclick=()=>{if(w.dataset.done)return;if(v===ans){w.dataset.done=1;b.classList.add('right');win()}else oops(b)}})}
 function quiz(q,stim,opts,ans,txt){ask(q);if(stim)el('div',stim,'stim');choices(opts,ans,txt)}
 const nums=(a,n=4,min=0)=>{const s=new Set([a]);let k=1;while(s.size<n){const v=a+(R(2)?1:-1)*(1+R(k++<8?3:12));if(v>=min)s.add(v)}return shuf([...s])};
@@ -155,7 +159,7 @@ function rotate(c,n){return range(n*n).map(i=>{const r=Math.floor(i/n),k=i%n;ret
 const flip=(c,n)=>range(n*n).map(i=>c[Math.floor(i/n)*n+n-1-i%n]);
 function chiral(){const n=3;for(;;){const s=new Set(some(range(9),3+(level>1))),c=range(9).map(i=>s.has(i)?1:0),rots=[c];for(let i=0;i<3;i++)rots.push(rotate(rots[i],n));const keys=rots.map(String),m=flip(c,n);if(new Set(keys).size===4&&!keys.includes(String(m)))return{c,rots,m}}}
 function seqGame(btns,len,play){const seq=range(len).map(()=>R(btns.length));let i=0,ready=false;const run=()=>{ready=false;i=0;msg('Dengarkan dan lihat…');seq.forEach((k,j)=>later(()=>{btns[k].classList.add('lit');play(k);later(()=>btns[k].classList.remove('lit'),380)},500+j*650));later(()=>{ready=true;msg('Giliranmu!');$('#area').dataset.keys=seq.join(',')},500+len*650)};
-  delete $('#area').dataset.keys;btns.forEach((b,k)=>b.onclick=()=>{if(!ready)return;play(k);b.classList.add('lit');setTimeout(()=>b.classList.remove('lit'),200);if(k===seq[i]){if(++i===len){ready=false;win()}}else{oops(null,'Kita ulangi urutannya ya');ready=false;later(run,900)}});run()}
+  delete $('#area').dataset.keys;btns.forEach((b,k)=>b.onclick=()=>{if(!ready)return;play(k);b.classList.add('lit');setTimeout(()=>b.classList.remove('lit'),200);if(k===seq[i]){if(++i===len){ready=false;win()}}else{oops(null,'Kita ulangi urutannya ya');ready=false;later(run,2200)}});run()}
 function canvas(){const c=el('canvas');c.width=c.height=360;return{c,x:c.getContext('2d')}}
 function draw(c,fn){let last=null;const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*360/r.width,(e.clientY-r.top)*360/r.height]};c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);last=pos(e);fn(last,last)};c.onpointermove=e=>{if(!last)return;const p=pos(e);fn(last,p);last=p};c.onpointerup=c.onpointercancel=()=>last=null}
 const line=(x,a,b,col,w=10)=>{x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.beginPath();x.moveTo(...a);x.lineTo(b[0]+.01,b[1]);x.stroke()};
@@ -212,7 +216,7 @@ $('#all').onclick=()=>{side=null;home()};
 $('#rand').onclick=()=>start(pick(GAMES.filter(g=>!side||g.side===side)));
 $('#back').onclick=home;
 $('#say').onclick=()=>speak($('#ask').textContent);
-$('#snd').onclick=e=>{sound=!sound;e.target.setAttribute('aria-pressed',sound);e.target.textContent=sound?'🔊 Suara':'🔇 Senyap'};
+$('#snd').onclick=e=>{sound=!sound;e.target.setAttribute('aria-pressed',sound);e.target.textContent=sound?'🔊 Suara':'🔇 Senyap';tone(660,.3)};
 home();
 </script>
 </body>
